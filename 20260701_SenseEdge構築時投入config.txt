@@ -1,0 +1,75 @@
+■以下3項目を顧客環境に合わせて変更し、5行目以下すべてをイメージ展開後のラズパイに投入する 
+※投入後に表示されるHostname、PSK Identity、PSK Keyはzabbix登録に必要なため必ずメモに保存しておくこと。 
+
+
+# =================================================================
+# 📥 1. 【運用者が書き換える可変項目】
+# ※ 新しい拠点へ展開する際、以下の【3項目だけ】を正確に書き換えます。
+# =================================================================
+export NEW_HOSTNAME="atlib-proxy-01"         # 顧客ごとのプロキシ名
+export NEW_PSK_ID="PSK-CUSTOMER-01"         # 顧客ごとのPSK識別子
+export CHISEL_PORT="20001"                   # 台帳から払い出された本番リバースポート
+
+# =================================================================
+# ⚙️ 2. 【自動実行コマンド群】（ここは一切触らずに丸ごとコピー実行）
+# =================================================================
+
+# A) 既存のサービスを安全に一度停止
+sudo systemctl stop zabbix-proxy chisel-client >/dev/null 2>&1
+
+# B) 【SSH安全対策】固定化されたSSHホスト鍵を物理削除し完全再生成
+sudo rm -f /etc/ssh/ssh_host_*_key*
+sudo ssh-keygen -A
+sudo systemctl restart ssh
+
+# C) 【プロキシ接続修正（実機ファクトに基づく完全復元）】
+# 実機で動作していたTinyproxy（8888番）へのリバース転送と、必須の認証引数を完全に再現します。
+sudo sh -c "cat << EOF > /etc/default/chisel-client
+CUSTOMER_PORT=${CHISEL_PORT}
+CHISEL_ARGS=\"client --auth atlib-user:SecurePass123 http://zabbix.atlib.jp:8080 R:\${CUSTOMER_PORT}:127.0.0.1:8888\"
+EOF"
+
+# D) Zabbix Proxy設定ファイルの既存値を一括強制置換
+sudo sed -i "s/Hostname=.*/Hostname=${NEW_HOSTNAME}/g" /etc/zabbix/zabbix_proxy.conf
+sudo sed -i "s/TLSPSKIdentity=.*/TLSPSKIdentity=${NEW_PSK_ID}/g" /etc/zabbix/zabbix_proxy.conf
+
+# E) opensslを用いて真の32バイト暗号鍵を安全に自動生成
+sudo sh -c "openssl rand -hex 32 > /etc/zabbix/zabbix_proxy.psk"
+sudo chown zabbix:zabbix /etc/zabbix/zabbix_proxy.psk
+sudo chmod 600 /etc/zabbix/zabbix_proxy.psk
+
+# F) 【ネットワークDHCP化 ＆ DNSデグレード修正】
+# IPアドレスはDHCPで完全自動取得にします。
+# use-dnsのエラーを回避するため、dhcp4とdhcp6の両方で「use-dns: false」を明記しています。
+sudo sh -c "cat << EOF > /etc/netplan/01-netcfg.yaml
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    eth0:
+      dhcp4: true
+      dhcp4-overrides:
+        use-dns: false
+      dhcp6-overrides:
+        use-dns: false
+      nameservers:
+        addresses: [8.8.8.8, 1.1.1.1]
+EOF"
+sudo chmod 600 /etc/netplan/01-netcfg.yaml
+
+# G) ネットワーク設定の適用、および各種バックグラウンドサービスの有効化・完全起動
+sudo netplan apply
+sudo systemctl daemon-reload
+sudo systemctl enable chisel-client
+sudo systemctl restart chisel-client
+sudo systemctl enable zabbix-proxy
+sudo systemctl restart zabbix-proxy
+
+# H) 設定結果の最終ファクト確認表示
+echo " "
+echo "=== 【設定完了】以下の情報を中央のZabbix Serverへ登録してください ==="
+echo "■ Hostname: ${NEW_HOSTNAME}"
+echo "■ PSK Identity: ${NEW_PSK_ID}"
+echo "■ Assigned Chisel Port: ${CHISEL_PORT}"
+echo -n "■ PSK Key: " && sudo cat /etc/zabbix/zabbix_proxy.psk
+echo "=================================================================="
