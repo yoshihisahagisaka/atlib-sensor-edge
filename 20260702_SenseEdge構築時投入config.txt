@@ -2,9 +2,9 @@
 ※投入後に表示されるHostname、PSK Identity、PSK Keyはzabbix登録に必要なため必ずメモに保存しておくこと。
 ※2026-07-02より、Chiselサーバー側の認証が「全顧客共有パスワード」から「顧客ごとの個別PSK」方式に変更されました。
 　このファイルを使う前に、必ずzabbix.atlib.jp上で add_customer.sh を実行し、CHISEL_USER / CHISEL_PASS / CHISEL_PORT を払い出してから以下を埋めてください。
-　（払い出し手順は「運用手順書_顧客追加フロー.md」の手順1を参照）
+　（払い出し手順は「運用手順書_顧客追加フロー.md」の手順2を参照）
 ※2026-07-05より、物理セキュリティ強化のためB2〜B8のハードニング手順を追加しました（SSH鍵認証化・シリアル/Wi-Fi/Bluetooth/HDMI/USB無効化・overlayroot化）。
-　ゴールデンイメージ作成（初期ユーザー・SSH鍵の設定）については「運用手順書_ゴールデンイメージ作成.md」を参照。
+　ゴールデンイメージ作成（初期ユーザー・SSH鍵の設定）については「運用手順書_顧客追加フロー.md」手順1を参照。
 ※B2・B4追加に伴い、もはや「9行目以下を一気に投入」はできません。**ブロック1→チェックポイント→ブロック2→B7（対話）→ブロック3→最終チェックポイント→reboot**の順に、区切って投入してください（詳細は各ブロックの見出しコメントを参照）。
 
 
@@ -174,7 +174,7 @@ sudo journalctl -u chisel-client -n 5 --no-pager
 # 確認: ip -brief link で eth0 が UP かつ DHCPでIPを取得済みであること
 #   sudo reboot
 #
-# reboot後の確認（運用手順書_ゴールデンイメージ作成.md 手順6と対応）:
+# reboot後の確認（運用手順書_顧客追加フロー.md 手順7と対応）:
 #   - Ethernet経由・鍵認証でSSHログインできること
 #   - ip -brief link に wlan0 が存在しないこと
 #   - chisel-client / zabbix-proxy が正常稼働していること
