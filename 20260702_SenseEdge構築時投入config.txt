@@ -3,6 +3,9 @@
 ※2026-07-02より、Chiselサーバー側の認証が「全顧客共有パスワード」から「顧客ごとの個別PSK」方式に変更されました。
 　このファイルを使う前に、必ずzabbix.atlib.jp上で add_customer.sh を実行し、CHISEL_USER / CHISEL_PASS / CHISEL_PORT を払い出してから以下を埋めてください。
 　（払い出し手順は「運用手順書_顧客追加フロー.md」の手順1を参照）
+※2026-07-05より、物理セキュリティ強化のためB2〜B8のハードニング手順を追加しました（SSH鍵認証化・シリアル/Wi-Fi/Bluetooth/HDMI/USB無効化・overlayroot化）。
+　ゴールデンイメージ作成（初期ユーザー・SSH鍵の設定）については「運用手順書_ゴールデンイメージ作成.md」を参照。
+※B2・B4追加に伴い、もはや「9行目以下を一気に投入」はできません。**ブロック1→チェックポイント→ブロック2→B7（対話）→ブロック3→最終チェックポイント→reboot**の順に、区切って投入してください（詳細は各ブロックの見出しコメントを参照）。
 
 
 # =================================================================
@@ -16,8 +19,14 @@ export CHISEL_USER="atlib-user"               # add_customer.sh が払い出し�
 export CHISEL_PASS="SecurePass123"            # add_customer.sh が払い出したpassword
 
 # =================================================================
-# ⚙️ 2. 【自動実行コマンド群】（ここは一切触らずに丸ごとコピー実行）
+# ⚙️ 2. 【自動実行コマンド群】（3ブロック＋1対話ステップ＋最終rebootに分けて投入）
 # =================================================================
+
+# #################################################################
+# ▼ ブロック1（まとめて貼り付け・実行）
+#   実行後、既存セッションを閉じずに別ウィンドウで鍵認証ログインを確認してから
+#   ブロック2に進むこと（sshd再起動では既存セッションは切断されない）。
+# #################################################################
 
 # A) 既存のサービスを安全に一度停止
 sudo systemctl stop zabbix-proxy chisel-client >/dev/null 2>&1
@@ -27,12 +36,83 @@ sudo rm -f /etc/ssh/ssh_host_*_key*
 sudo ssh-keygen -A
 sudo systemctl restart ssh
 
+# B2) 【SSHパスワード認証の無効化】atLIB保持の鍵のみでログイン可能にする
+# ※事前にatLIBの公開鍵が対象ユーザーの ~/.ssh/authorized_keys に登録済みであることを
+#   必ず確認してから実行すること（登録前に実行すると自分自身がログインできなくなる）
+sudo sh -c "cat << EOF > /etc/ssh/sshd_config.d/99-hardening.conf
+PasswordAuthentication no
+PermitRootLogin no
+EOF"
+sudo systemctl restart ssh
+
+# #################################################################
+# ⏸ チェックポイント1：別ウィンドウで鍵認証ログインを確認してから次へ
+# #################################################################
+
+#   このラズパイのIPアドレス確認（現在のセッションで実行）:
+#     ip -4 -brief addr show eth0
+#
+#   別ウィンドウ（PowerShell等）から鍵認証でログインできるか確認:
+#     ssh -i <atLIB管理鍵のパス> <ユーザー名>@<上で確認したIPアドレス>
+#     例: ssh -i C:\Users\atlib\.ssh\id_ed25519 atladmin@192.168.1.50
+#   PuTTYの場合は、同じ秘密鍵(.ppk)を指定して新しいセッションを開き、
+#   パスワードを聞かれずログインできることを確認する。
+#
+#   ※ここで鍵認証ログインができない場合は、絶対に元のセッションを閉じないこと。
+#     authorized_keysへの公開鍵登録から見直すこと。
+
+# #################################################################
+# ▼ ブロック2（まとめて貼り付け・実行）
+#   ここに含まれる変更はすべてconfig.txt編集または次回起動時に効く設定のみで、
+#   この時点では何も切断されない（Wi-Fiも含め、実際に反映されるのは最後のreboot時）。
+# #################################################################
+
+# B3) 【シリアルコンソール無効化】GPIO経由の物理コンソールアクセスを遮断
+sudo sed -i "s/^enable_uart=1/enable_uart=0/" /boot/firmware/config.txt
+sudo systemctl mask serial-getty@ttyAMA0.service >/dev/null 2>&1
+sudo systemctl mask serial-getty@ttyS0.service >/dev/null 2>&1
+
+# B4) 【Wi-Fi / Bluetooth無効化】LAN以外の通信経路を排除
+# ※--nowを付けないため即時には切断されない。実際にwlan0が消えるのは最終rebootの後。
+sudo sh -c "cat << 'EOF' >> /boot/firmware/config.txt
+dtoverlay=disable-wifi
+dtoverlay=disable-bt
+EOF"
+sudo systemctl disable wpa_supplicant.service >/dev/null 2>&1
+
+# B5) 【HDMI出力の無効化】モニタ接続によるローカルコンソール閲覧を防ぐ
+sudo sed -i "/^dtoverlay=vc4-kms-v3d/d" /boot/firmware/config.txt
+
+# B6) 【USB無効化】ローカル保守を行わない運用方針のため、未使用のUSBコントローラを無効化
+# ※dwc2をUSB-C/OTGポートの用途で使っている場合は無効化前に必ず要否を再確認すること
+sudo sed -i "/^dtoverlay=dwc2/d" /boot/firmware/config.txt
+
+# B8) 【read-onlyルートファイルシステム化】ランタイムの変更を再起動で消し、恒久的な改変のハードルを上げる
+sudo apt-get install -y overlayroot >/dev/null 2>&1
+sudo sed -i "s/^#*overlayroot=.*/overlayroot=tmpfs/" /etc/overlayroot.conf 2>/dev/null || \
+  sudo sh -c "echo 'overlayroot=\"tmpfs\"' >> /etc/overlayroot.conf"
+
+# #################################################################
+# ▼ 対話ステップ（スクリプト外・単独実施）
+# #################################################################
+
+# B7) 【ブートローダーEEPROM起動順序の固定】USBメモリ等からの起動によるOSバイパスを防ぐ
+# 対話的な作業のため、以下は別途手動で実行すること：
+#   sudo rpi-eeprom-config --edit
+#   → BOOT_ORDER を内蔵ストレージ（SD/eMMC）のみに変更して保存
+
+# #################################################################
+# ▼ ブロック3（まとめて貼り付け・実行）
+# #################################################################
+
 # C) 【プロキシ接続設定】顧客専用の認証情報でChiselクライアントを構成
 # 実機で動作しているTinyproxy（8888番）へのリバース転送と、顧客専用の認証引数を設定します。
 sudo sh -c "cat << EOF > /etc/default/chisel-client
 CUSTOMER_PORT=${CHISEL_PORT}
 CHISEL_ARGS=\"client --auth ${CHISEL_USER}:${CHISEL_PASS} http://zabbix.atlib.jp:8080 R:\${CUSTOMER_PORT}:127.0.0.1:8888\"
 EOF"
+# world-readable(644)のままだとローカルの全ユーザーがChisel認証情報を読めてしまうため600に制限
+sudo chmod 600 /etc/default/chisel-client
 
 # D) Zabbix Proxy設定ファイルの既存値を一括強制置換
 sudo sed -i "s/Hostname=.*/Hostname=${NEW_HOSTNAME}/g" /etc/zabbix/zabbix_proxy.conf
@@ -83,3 +163,18 @@ echo "=================================================================="
 echo "=== Chiselトンネル接続確認（Connected と出れば正常）==="
 sleep 2
 sudo journalctl -u chisel-client -n 5 --no-pager
+
+# #################################################################
+# ⏸ 最終チェックポイント→reboot
+#   下記を確認してからrebootすること。reboot後にブロック2の変更
+#   （UART/Wi-Fi/Bluetooth/HDMI/USB dtoverlay、overlayroot）が一括反映される。
+#   Wi-Fiはrebootと同時に消えるため、reboot前に必ずEthernet経由の接続を
+#   確立しておくこと。
+# #################################################################
+# 確認: ip -brief link で eth0 が UP かつ DHCPでIPを取得済みであること
+#   sudo reboot
+#
+# reboot後の確認（運用手順書_ゴールデンイメージ作成.md 手順6と対応）:
+#   - Ethernet経由・鍵認証でSSHログインできること
+#   - ip -brief link に wlan0 が存在しないこと
+#   - chisel-client / zabbix-proxy が正常稼働していること
