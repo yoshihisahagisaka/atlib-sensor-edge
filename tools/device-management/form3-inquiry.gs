@@ -7,6 +7,11 @@
 //   2. 下の MASTER_SHEET_ID を実際のスプレッドシートIDに書き換えて保存する
 //   3. 時計アイコン（トリガー）> トリガーを追加 > 実行する関数=onFormSubmit、
 //      イベントの種類=フォーム送信時、を設定して保存する（初回は権限の承認が必要）
+//
+// 注意: フォーム設定の「メールアドレスを収集する」は必ずOFFにしておくこと。ONにすると
+// 回答シートに自動生成の「メールアドレス」列ができ、フォーム内の質問「メールアドレス」と
+// 名前が衝突して正しく値を取得できなくなる。また回答者にGoogleアカウントログインを
+// 要求するようになり、社外のお客様が送信できなくなる。
 
 const MASTER_SHEET_ID = "PASTE_SPREADSHEET_ID_HERE";
 const MASTER_TAB_NAME = "問い合わせ管理";
@@ -18,19 +23,21 @@ function onFormSubmit(e) {
 
   const inquiryId = "I-" + new Date().getTime();
   const company = get("会社名");
-  const email = get("連絡先メールアドレス");
+  const contactName = get("氏名");
+  const email = get("メールアドレス");
   const subject = get("件名");
-  const content = get("内容");
+  const content = get("お問合せ内容");
 
   const sheet = SpreadsheetApp.openById(MASTER_SHEET_ID).getSheetByName(MASTER_TAB_NAME);
 
   // 列順は「問い合わせ管理」タブのヘッダーと完全に一致させること:
-  // 問い合わせID / 受付日時 / 会社名 / 連絡先メールアドレス / 件名 / 内容 / ステータス /
+  // 問い合わせID / 受付日時 / 会社名 / 氏名 / メールアドレス / 件名 / お問合せ内容 / ステータス /
   // 対応者 / 対応内容 / 完了日時 / 関連シリアル番号
   sheet.appendRow([
     inquiryId,
     new Date(),
     company,
+    contactName,
     email,
     subject,
     content,
@@ -46,6 +53,7 @@ function onFormSubmit(e) {
     subject: "[お問い合わせ] " + subject + " - " + company,
     body: "新しいお問い合わせが届きました。\n\n" +
       "会社名: " + company + "\n" +
+      "氏名: " + contactName + "\n" +
       "連絡先: " + email + "\n" +
       "件名: " + subject + "\n" +
       "内容:\n" + content + "\n\n" +

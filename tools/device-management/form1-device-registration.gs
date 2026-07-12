@@ -37,13 +37,13 @@ function onFormSubmit(e) {
   const customerName = lookupCustomerName(customerId);
 
   // 列順は「機器台帳」タブのヘッダーと完全に一致させること:
-  // シリアル番号 / 封印シール番号 / ホスト名 / OSユーザー名 / SSH公開鍵識別子 / 顧客ID / 顧客名 /
+  // シリアル番号 / 製造番号 / ホスト名 / ユーザー名 / SSH公開鍵識別子 / 顧客ID / 顧客名 /
   // ステータス / LANIPアドレス / CHISEL_PORT / ZabbixProxyID / PSKIdentity / 作成日 / 発送日 / 返却日 / 備考
   sheet.appendRow([
     get("シリアル番号"),
-    get("封印シール番号"),
+    get("製造番号"),
     get("ホスト名"),
-    get("OSユーザー名"),
+    get("ユーザー名"),
     get("SSH公開鍵識別子"),
     customerId,
     customerName,

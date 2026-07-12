@@ -20,7 +20,7 @@ const NOTIFY_EMAIL = "yoshihisa.hagisaka@atlib.jp";
 function lookupCustomerBySerial(serial) {
   const master = SpreadsheetApp.openById(MASTER_SHEET_ID).getSheetByName(DEVICE_MASTER_TAB_NAME);
   const rows = master.getDataRange().getValues(); // 1行目はヘッダー
-  // 列順: シリアル番号(0) / 封印シール番号(1) / ホスト名(2) / OSユーザー名(3) / SSH公開鍵識別子(4) /
+  // 列順: シリアル番号(0) / 製造番号(1) / ホスト名(2) / ユーザー名(3) / SSH公開鍵識別子(4) /
   //       顧客ID(5) / 顧客名(6) / ...
   for (let i = 1; i < rows.length; i++) {
     if (String(rows[i][0]) === String(serial)) {
@@ -37,14 +37,14 @@ function onFormSubmit(e) {
   const recordId = "F-" + new Date().getTime();
   const target = get("対象シリアル番号");
   const customer = lookupCustomerBySerial(target);
-  const occurredAt = get("発生日時");
+  const occurredAt = get("発生日");
   const symptom = get("症状・内容");
   const responder = get("対応者");
 
   const sheet = SpreadsheetApp.openById(MASTER_SHEET_ID).getSheetByName(MASTER_TAB_NAME);
 
   // 列順は「故障履歴」タブのヘッダーと完全に一致させること:
-  // 記録ID / 対象シリアル番号 / 顧客ID / 発生日時 / 症状内容 / 原因 / 対応内容 / 対応者 / ステータス / 解決日時
+  // 記録ID / 対象シリアル番号 / 顧客ID / 発生日 / 症状内容 / 原因 / 対応内容 / 対応者 / ステータス / 解決日時
   sheet.appendRow([
     recordId,
     target,
@@ -52,7 +52,7 @@ function onFormSubmit(e) {
     occurredAt,
     symptom,
     "",
-    get("対応内容（現時点で分かれば）"),
+    get("対応内容"),
     responder,
     "対応中",
     ""
@@ -65,7 +65,7 @@ function onFormSubmit(e) {
       "対象シリアル番号: " + target + "\n" +
       "顧客ID: " + customer.customerId + "\n" +
       "顧客名: " + customer.customerName + "\n" +
-      "発生日時: " + occurredAt + "\n" +
+      "発生日: " + occurredAt + "\n" +
       "症状・内容: " + symptom + "\n" +
       "対応者: " + responder + "\n\n" +
       "スプレッドシートで詳細・対応状況の更新を行ってください: " +
