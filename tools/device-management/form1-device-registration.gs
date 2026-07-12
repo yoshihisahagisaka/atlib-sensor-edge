@@ -28,8 +28,13 @@ function lookupCustomerName(customerId) {
 }
 
 function onFormSubmit(e) {
-  const v = e.namedValues;
-  const get = (label) => (v[label] && v[label][0]) ? v[label][0] : "";
+  // フォーム自体に紐付けたインストール型トリガーのイベントには namedValues が無いため、
+  // e.response.getItemResponses() から質問タイトル→回答のマップを組み立てる。
+  const v = {};
+  e.response.getItemResponses().forEach(function (ir) {
+    v[ir.getItem().getTitle()] = ir.getResponse();
+  });
+  const get = (label) => v[label] || "";
 
   const sheet = SpreadsheetApp.openById(MASTER_SHEET_ID).getSheetByName(MASTER_TAB_NAME);
   const shippedDate = get("発送日");

@@ -31,8 +31,13 @@ function lookupCustomerBySerial(serial) {
 }
 
 function onFormSubmit(e) {
-  const v = e.namedValues;
-  const get = (label) => (v[label] && v[label][0]) ? v[label][0] : "";
+  // フォーム自体に紐付けたインストール型トリガーのイベントには namedValues が無いため、
+  // e.response.getItemResponses() から質問タイトル→回答のマップを組み立てる。
+  const v = {};
+  e.response.getItemResponses().forEach(function (ir) {
+    v[ir.getItem().getTitle()] = ir.getResponse();
+  });
+  const get = (label) => v[label] || "";
 
   const recordId = "F-" + new Date().getTime();
   const target = get("対象シリアル番号");

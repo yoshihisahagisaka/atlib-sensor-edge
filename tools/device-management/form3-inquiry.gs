@@ -18,8 +18,13 @@ const MASTER_TAB_NAME = "問い合わせ管理";
 const NOTIFY_EMAIL = "yoshihisa.hagisaka@atlib.jp";
 
 function onFormSubmit(e) {
-  const v = e.namedValues;
-  const get = (label) => (v[label] && v[label][0]) ? v[label][0] : "";
+  // フォーム自体に紐付けたインストール型トリガーのイベントには namedValues が無いため、
+  // e.response.getItemResponses() から質問タイトル→回答のマップを組み立てる。
+  const v = {};
+  e.response.getItemResponses().forEach(function (ir) {
+    v[ir.getItem().getTitle()] = ir.getResponse();
+  });
+  const get = (label) => v[label] || "";
 
   const inquiryId = "I-" + new Date().getTime();
   const company = get("会社名");
