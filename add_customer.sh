@@ -1,8 +1,10 @@
 #!/bin/bash
 # 配置場所: zabbix.atlib.jp の /etc/chisel/add_customer.sh （本ファイルはローカル保管用のコピー）
 # Usage: add_customer.sh <customer_id>
-# 20001-30000の範囲から空きポートを自動採番し、顧客専用PSKを生成、
-# 台帳(customer_ledger.csv)とChiselのusers.jsonに追記する。
+# 20001-30000の範囲から空きポートを自動採番し、顧客専用PSK（Chisel認証情報）と
+# tinyproxy用BasicAuth認証情報を生成、台帳(customer_ledger.csv)とChiselのusers.jsonに追記する。
+# tinyproxy用認証情報は台帳に記録するのみで、Sensor Edge側のtinyproxy.confへの設定は
+# キッティングスクリプト側で行う（本スクリプトはzabbix-server側の払い出しのみ担当）。
 set -e
 
 LEDGER=/etc/chisel/customer_ledger.csv
@@ -33,9 +35,11 @@ fi
 
 USERNAME="${CUSTOMER_ID}-user"
 PASSWORD=$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 24)
+TINYPROXY_USER="${CUSTOMER_ID}-tp"
+TINYPROXY_PASS=$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 24)
 TODAY=$(date +%Y-%m-%d)
 
-echo "${CUSTOMER_ID},${NEXT_PORT},${USERNAME},${PASSWORD},${TODAY},active" | sudo tee -a "$LEDGER" > /dev/null
+echo "${CUSTOMER_ID},${NEXT_PORT},${USERNAME},${PASSWORD},${TODAY},active,${TINYPROXY_USER},${TINYPROXY_PASS}" | sudo tee -a "$LEDGER" > /dev/null
 
 sudo python3 - "$USERS_JSON" "$USERNAME" "$PASSWORD" "$NEXT_PORT" <<'PYEOF'
 import json, sys
@@ -48,14 +52,17 @@ with open(path, "w") as f:
 PYEOF
 
 echo "=== New customer provisioned ==="
-echo "customer_id: $CUSTOMER_ID"
-echo "port:        $NEXT_PORT"
-echo "username:    $USERNAME"
-echo "password:    $PASSWORD"
+echo "customer_id:    $CUSTOMER_ID"
+echo "port:           $NEXT_PORT"
+echo "chisel username: $USERNAME"
+echo "chisel password: $PASSWORD"
+echo "tinyproxy username: $TINYPROXY_USER"
+echo "tinyproxy password: $TINYPROXY_PASS"
 echo
 echo "Next steps:"
 echo "1. Apply the new credential: sudo systemctl restart chisel-server"
 echo "   (existing customers reconnect automatically within ~1s)"
-echo "2. On the customer's Sensor Edge, set chisel-client.service to:"
-echo "   /usr/local/bin/chisel client --auth ${USERNAME}:${PASSWORD} http://zabbix.atlib.jp:8080 R:${NEXT_PORT}:127.0.0.1:8888"
-echo "3. Generate the Windows launcher .bat with CHISEL_PORT=${NEXT_PORT}"
+echo "2. キッティングスクリプト実行時、以下をSensor Edge側に投入する:"
+echo "   /etc/default/chisel-client: CUSTOMER_PORT=${NEXT_PORT} / CHISEL_ARGS の --auth を ${USERNAME}:${PASSWORD} に"
+echo "   /etc/tinyproxy/tinyproxy.conf: BasicAuth ${TINYPROXY_USER} ${TINYPROXY_PASS}"
+echo "3. Generate the Windows launcher .bat with CHISEL_PORT=${NEXT_PORT} and the tinyproxy credentials above"
