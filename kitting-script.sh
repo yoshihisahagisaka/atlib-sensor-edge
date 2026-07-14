@@ -9,9 +9,11 @@
 #     払い出しを受けていること（運用手順書_顧客追加フロー.md 手順2）
 #  3. 鍵認証でこのラズパイにログインできること（ベースイメージの時点でパスワード認証は無効）
 #
-# このスクリプト自体は台ごとに毎回実行するが、内容はconfig.txt(旧版)のC〜Iに相当する部分のみ。
-# SSHホスト鍵の再生成・SSHパスワード認証無効化・物理無効化・overlayroot化はベースイメージ側で
-# 完了済みのため、このスクリプトには含まれない。
+# このスクリプト自体は台ごとに毎回実行する。SSHパスワード認証無効化・シリアル/Wi-Fi/Bluetooth/
+# HDMI/USB無効化はベースイメージ側で完了済みだが、SSHホスト鍵・machine-idの再生成と
+# overlayrootの有効化は台ごとに本スクリプトの中で行う（2026-07-14の実機検証で判明した設計変更。
+# overlayroot有効化後は/etc配下への書き込みが再起動で消えるため、必ず全設定投入の後・
+# 最後のステップとして行うこと。base-image-setup.shの時点で有効化してはいけない）。
 set -e
 
 # =================================================================
@@ -76,10 +78,28 @@ echo "=== F) Chiselトンネル接続確認（Connected と出れば正常） ==
 sleep 2
 sudo journalctl -u chisel-client -n 5 --no-pager
 
+echo "=== G) SSHホスト鍵・machine-idの再生成（この台固有の値にする） ==="
+sudo rm -f /etc/ssh/ssh_host_*_key*
+sudo ssh-keygen -A
+sudo systemctl restart ssh
+sudo rm -f /etc/machine-id
+sudo systemd-machine-id-setup
+echo "新しいSSHホスト鍵の指紋（他の台と異なることを確認してください）:"
+ssh-keygen -l -f /etc/ssh/ssh_host_ed25519_key.pub
+
+echo "=== H) overlayroot有効化（読み取り専用ルートファイルシステム化） ==="
+# 【重要】この時点までに投入したすべての設定（chisel/tinyproxy/Zabbix/SSH鍵/machine-id）が
+# 確定した後の、必ず最後のステップとして実行すること。この後に/etc配下へ書き込んでも、
+# 次回起動時には失われる。
+sudo sed -i "s/^#*overlayroot=.*/overlayroot=tmpfs/" /etc/overlayroot.conf 2>/dev/null || \
+  sudo sh -c "echo 'overlayroot=\"tmpfs\"' >> /etc/overlayroot.conf"
+sudo sync
+
 echo ""
 echo "次の手順（このスクリプトの範囲外）:"
 echo "1. rpi-eeprom-config --edit でBOOT_ORDERを内蔵ストレージのみに変更（対話・台ごとに必須。"
 echo "   EEPROM設定はSDカード複製に含まれないため毎回必要）"
 echo "2. ip -brief link で eth0がUP・DHCP取得済み、wlan0が存在しないことを確認してreboot"
-echo "3. reboot後、鍵認証でSSHログインできること・chisel-client/zabbix-proxyが正常稼働していることを確認"
+echo "3. reboot後、（ホスト鍵が変わったという警告が出るはずなので、新しい鍵として承認した上で）"
+echo "   鍵認証でSSHログインできること・chisel-client/zabbix-proxyが正常稼働していることを確認"
 echo "4. 運用手順書_顧客追加フロー.md 手順5〜8（Zabbix登録・起動batファイル作成・封印/資産記録・発送）へ"
