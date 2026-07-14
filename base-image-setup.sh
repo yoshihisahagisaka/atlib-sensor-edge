@@ -15,15 +15,17 @@ set -e
 
 echo "=== 1. パッケージインストール ==="
 sudo apt-get update
-sudo apt-get install -y tinyproxy overlayroot rfkill curl
+sudo apt-get install -y tinyproxy overlayroot rfkill curl gnupg
 
 # Zabbix公式リポジトリ登録（7.0 / Ubuntu 24.04 noble arm64）
-if ! dpkg -l | grep -q zabbix-release; then
-  curl -fsSL -o /tmp/zabbix-release.deb \
-    https://repo.zabbix.com/zabbix/7.0/release/ubuntu/pool/main/z/zabbix-release/zabbix-release_latest_7.0+ubuntu24.04_all.deb
-  sudo dpkg -i /tmp/zabbix-release.deb
-  sudo apt-get update
-fi
+# バージョン番号入りのrelease .debファイル名は変動するため、公式鍵＋リポジトリ行を直接登録する方式にする
+# （実機atlib-proxy-01の/etc/apt/sources.list.d/zabbix.listで確認済みのリポジトリ行と同一）
+curl -fsSL https://repo.zabbix.com/zabbix-official-repo.key | sudo gpg --dearmor -o /usr/share/keyrings/zabbix-official-repo.gpg
+sudo tee /etc/apt/sources.list.d/zabbix.list > /dev/null << 'EOF'
+deb [arch=all signed-by=/usr/share/keyrings/zabbix-official-repo.gpg] https://repo.zabbix.com/zabbix-tools/debian-ubuntu noble main
+deb [signed-by=/usr/share/keyrings/zabbix-official-repo.gpg] https://repo.zabbix.com/zabbix/7.0/ubuntu-arm64 noble main
+EOF
+sudo apt-get update
 sudo apt-get install -y zabbix-proxy-sqlite3
 
 # chisel（GitHub公式リリースバイナリ、バージョン固定。稼働中のatlib-proxy-01と同じv1.10.0）
