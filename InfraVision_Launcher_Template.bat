@@ -2,6 +2,8 @@
 title InfraVision Remote Web Workspace Launcher
 
 REM ここから3行だけ書き換える
+REM 2026-07-21?: 手打ちせず「顧客追加ワークシート」タブの
+REM 「【手順6】InfraVision_Launcher_Template.bat貼り付け用ブロック」列(AB列)を貼り付け推奨
 SET CUSTOMER_ID=atLIB
 SET CHISEL_PORT=20001
 SET TARGET_URL=https://192.168.0.1
