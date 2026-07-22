@@ -8,6 +8,11 @@
  *   3. 新しいスクリプトファイルを追加し、このファイルの内容を貼り付ける
  *   4. 関数選択で createOnboardingWorksheet を選び、実行ボタンをクリック
  *   5. 初回は権限の承認画面が出るので許可する
+ *
+ * 2026-07-22追加: このコードにはカスタムメニュー（onOpen）も含まれる。既存のタブを
+ * 作り直さず、既にあるスクリプトをこのファイルの内容で上書き保存した場合は、
+ * スプレッドシートを一度リロードするか、Apps ScriptエディタでonOpen関数を手動実行すると
+ * 「顧客追加ワークシート」メニューがすぐに表示される。
  */
 function createOnboardingWorksheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -170,8 +175,83 @@ function createOnboardingWorksheet() {
   ];
   wideCols.forEach((h) => sheet.setColumnWidth(col[h], 320));
 
+  // 複数行を生成する列は折り返し表示にし、行の高さも広げる（セル内で全文が見えるように）
+  const multilineCols = [
+    '【手順3】kitting-script.sh貼り付け用ブロック',
+    '【手順2(portal)】npm run onboardコマンド',
+    '【手順6】InfraVision_Launcher_Template.bat貼り付け用ブロック',
+    '【手順10】users.json削除コマンド',
+  ];
+  multilineCols.forEach((h) => {
+    sheet.getRange(2, col[h], 200, 1).setWrap(true).setVerticalAlignment('top');
+  });
+  sheet.setRowHeightsForced(2, 200, 140);
+
   SpreadsheetApp.getUi().alert(
     '「' + sheetName + '」タブを作成しました。2行目に数式のテンプレートが入っています。\n' +
-    '3行目以降は2行目をコピーして使ってください（Google Sheetsでは行コピーで数式内のセル参照が自動的にずれます）。'
+    '3行目以降は2行目をコピーして使ってください（Google Sheetsでは行コピーで数式内のセル参照が自動的にずれます）。\n' +
+    '複数行のコマンドをまとめてコピーしたい場合は、対象の行を選択した状態でメニューの' +
+    '「顧客追加ワークシート」>「選択行のコマンドをまとめて表示」を使ってください。'
   );
+}
+
+/**
+ * スプレッドシートを開いたときにカスタムメニューを追加する（Apps Scriptの自動トリガー）。
+ */
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('顧客追加ワークシート')
+    .addItem('選択行のコマンドをまとめて表示', 'showRowCommandsAsText')
+    .addToUi();
+}
+
+/**
+ * 「顧客追加ワークシート」タブで選択中の行にある生成済みコマンドを、
+ * 手順順にラベル付きでまとめ、選択してコピーしやすいダイアログで表示する。
+ */
+function showRowCommandsAsText() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('顧客追加ワークシート');
+  if (!sheet) {
+    SpreadsheetApp.getUi().alert('「顧客追加ワークシート」タブが見つかりません。');
+    return;
+  }
+  const active = sheet.getActiveCell();
+  const row = active.getRow();
+  if (row < 2) {
+    SpreadsheetApp.getUi().alert('2行目以降の、値が入っている行を選択してから実行してください。');
+    return;
+  }
+
+  const headerRow = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const col = {};
+  headerRow.forEach((h, i) => { col[h] = i + 1; });
+
+  const sections = [
+    ['顧客ID', '顧客ID'],
+    ['【手順2-2】add_customer.sh実行コマンド', '手順2-2: add_customer.sh実行コマンド'],
+    ['【手順3】kitting-script.sh貼り付け用ブロック', '手順3: kitting-script.sh貼り付け用ブロック'],
+    ['1Password登録タイトル', '1Password登録タイトル'],
+    ['【手順9-2】ssコマンド', '手順9-2: ssコマンド'],
+    ['【手順9-3】journalctlコマンド', '手順9-3: journalctlコマンド'],
+    ['【手順2(portal)】npm run onboardコマンド', '手順2(portal): npm run onboardコマンド'],
+    ['【手順6】InfraVision_Launcher_Template.bat貼り付け用ブロック', '手順6: bat貼り付け用ブロック'],
+    ['【手順10】users.json削除コマンド', '手順10: users.json削除コマンド'],
+  ];
+
+  let html = '<div style="font-family: monospace; font-size: 12px;">';
+  sections.forEach(([header, label]) => {
+    if (!col[header]) return;
+    const value = sheet.getRange(row, col[header]).getDisplayValue();
+    html += '<div style="margin-bottom: 14px;">';
+    html += '<div style="font-weight: bold; font-family: sans-serif; margin-bottom: 4px;">' + label + '</div>';
+    html += '<textarea readonly rows="' + Math.min(10, Math.max(1, (value.match(/\n/g) || []).length + 1)) +
+      '" style="width: 100%; box-sizing: border-box; font-family: monospace; font-size: 12px;" ' +
+      'onclick="this.select()">' + value.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</textarea>';
+    html += '</div>';
+  });
+  html += '</div>';
+
+  const output = HtmlService.createHtmlOutput(html).setWidth(600).setHeight(600);
+  SpreadsheetApp.getUi().showModalDialog(output, '行' + row + ' のコマンド一覧（クリックで全選択）');
 }
