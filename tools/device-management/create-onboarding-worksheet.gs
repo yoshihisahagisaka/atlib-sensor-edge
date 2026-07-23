@@ -105,14 +105,13 @@ function createOnboardingWorksheet() {
 
   // 手順2(portal): npm run onboard コマンド
   setFormula('【手順2(portal)】npm run onboardコマンド',
-    '=IF(OR($' + A + '="",' + B + '="",' + C + '="",' + D + '="",' + E + '="",' + Y + '=""),' +
+    '=IF(OR($' + A + '="",' + B + '="",' + C + '="",' + E + '="",' + Y + '=""),' +
     '"⚠ 未入力の項目があります",' +
     'TEXTJOIN(CHAR(10),FALSE,' +
     '"npm run onboard -- \\",' +
     '"  --code "&$' + A + '&" \\",' +
     '"  --name "&CHAR(34)&' + B + '&CHAR(34)&" \\",' +
     '"  --email "&' + C + '&" \\",' +
-    '"  --plan "&CHAR(34)&' + D + '&CHAR(34)&" \\",' +
     '"  --proxy-id "&' + Y + '&" \\",' +
     '"  --ip-range "&' + E + '))');
 
