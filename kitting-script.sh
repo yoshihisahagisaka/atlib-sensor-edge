@@ -91,6 +91,17 @@ sudo systemd-machine-id-setup
 echo "新しいSSHホスト鍵の指紋（他の台と異なることを確認してください）:"
 ssh-keygen -l -f /etc/ssh/ssh_host_ed25519_key.pub
 
+echo "=== G.5) systemd-resolvedのDNSスタブリスナー無効化（_gateway合成レコード対策） ==="
+# 2026-07-14のbase-image-setup.sh変更（DNSサーバー明示設定）以降に作られたベースイメージから
+# 複製した機体はこの対策が未適用のため、ここで台ごとに確実に適用する
+# （base-image-setup.sh側にも同じ対策を追加済みだが、既に作成済みの.imgファイルには
+# 反映されないため、当面はここでの適用が必須）。詳細はbase-image-setup.shのコメント参照。
+sudo sed -i 's/^#DNSStubListener=yes/DNSStubListener=no/' /etc/systemd/resolved.conf
+grep -q '^DNSStubListener=no' /etc/systemd/resolved.conf || { echo "[エラー] DNSStubListenerの無効化に失敗しました"; exit 1; }
+sudo systemctl restart systemd-resolved
+echo "確認: /etc/resolv.conf が127.0.0.53ではなく実際のDNSサーバーを指しているか"
+cat /etc/resolv.conf | grep nameserver
+
 echo "=== H) overlayroot有効化（読み取り専用ルートファイルシステム化） ==="
 # 【重要】この時点までに投入したすべての設定（chisel/tinyproxy/Zabbix/SSH鍵/machine-id）が
 # 確定した後の、必ず最後のステップとして実行すること。この後に/etc配下へ書き込んでも、

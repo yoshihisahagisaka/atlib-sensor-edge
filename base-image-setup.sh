@@ -151,6 +151,21 @@ network:
 NETCFG
 sudo chmod 600 /etc/netplan/01-netcfg.yaml
 
+echo "=== 7.5. systemd-resolvedのDNSスタブリスナーを無効化（_gateway合成レコード対策） ==="
+# 【2026-07-23発覚】上記7のnameservers指定により、systemd-resolvedがスタブリスナー
+# （127.0.0.53、/etc/resolv.confが指す先）を経由するようになる。このスタブは、Zabbixが
+# 監視対象機器のホスト名を調べるために行う逆引きDNSクエリに対し、対象IPがこの機体自身の
+# デフォルトゲートウェイ（＝顧客のルーター）と一致する場合、実際のDNS名の代わりに
+# "_gateway" という合成レコードを返す（systemd標準機能）。Zabbixサーバーはこれを
+# 無効なホスト名として拒否し、そのIPのディスカバリ結果ごと（SNMP等で正常応答していても）
+# 破棄してしまうため、顧客のルーターだけが自動検出されなくなる不具合が発生していた
+# （実機tcpdump・Zabbixサーバーログの process_discovery_data_contents() エラーで確認済み）。
+# DNSStubListener=noにより、/etc/resolv.confが上記nameservers（8.8.8.8/1.1.1.1）を
+# 直接指すようになり、プライベートIPの逆引きは単に「見つからない」という通常の結果になる
+# （Zabbixは他の機器と同様、IPアドレスへのフォールバック名を使う）。
+sudo sed -i 's/^#DNSStubListener=yes/DNSStubListener=no/' /etc/systemd/resolved.conf
+grep -q '^DNSStubListener=no' /etc/systemd/resolved.conf || { echo "[エラー] DNSStubListenerの無効化に失敗しました"; exit 1; }
+
 echo "=== 8. SSHホスト鍵・machine-idの一意性はkitting-script.sh側で保証する ==="
 # 【重要】以前はここでsystemdのConditionFirstBoot=yesを使った「初回起動時にSSH鍵を自動再生成する
 # oneshotサービス」を仕込んでいたが、2026-07-14の実機検証でConditionFirstBoot=yesが期待通りに
