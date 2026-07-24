@@ -188,6 +188,7 @@ function createOnboardingWorksheet() {
     '【手順2(portal)】npm run onboardコマンド',
     '【手順6】InfraVision_Launcher_Template.bat貼り付け用ブロック',
     '【手順10】users.json削除コマンド',
+    '【契約終了】ポータル停止SQLコマンド',
   ];
   multilineCols.forEach((h) => {
     sheet.getRange(2, col[h], 200, 1).setWrap(true).setVerticalAlignment('top');
@@ -233,6 +234,7 @@ function addContractTerminationColumn() {
     '"UPDATE customers SET status = "&CHAR(39)&"suspended"&CHAR(39)&", updated_at = now() WHERE customer_code = "&CHAR(39)&$A2&CHAR(39)&";")'
   );
   sheet.setColumnWidth(newCol, 320);
+  sheet.getRange(2, newCol, 200, 1).setWrap(true).setVerticalAlignment('top');
 
   SpreadsheetApp.getUi().alert(
     '「' + header + '」列を追加しました（' + newCol + '列目）。\n' +
