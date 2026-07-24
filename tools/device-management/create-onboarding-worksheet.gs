@@ -42,6 +42,7 @@ function createOnboardingWorksheet() {
     'TARGET_URL',
     '【手順6】InfraVision_Launcher_Template.bat貼り付け用ブロック',
     '【手順10】users.json削除コマンド',
+    '【契約終了】ポータル停止SQLコマンド',
   ];
 
   sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
@@ -136,6 +137,12 @@ function createOnboardingWorksheet() {
     '"PYEOF",' +
     '"sudo systemctl restart chisel-server")');
 
+  // 契約終了時: ポータルDBの顧客ステータスをsuspendedにするSQL
+  // （msp-customer-portal/docs/実施手順_顧客オンボーディング統合フロー.md 手順6-1で使用）
+  setFormula('【契約終了】ポータル停止SQLコマンド',
+    '=IF($' + A + '="","⚠ 顧客IDを先に入力してください",' +
+    '"UPDATE customers SET status = "&CHAR(39)&"suspended"&CHAR(39)&", updated_at = now() WHERE customer_code = "&CHAR(39)&$' + A + '&CHAR(39)&";")');
+
   // 顧客IDのデータ入力規則（顧客マスタからのドロップダウン）
   const custMaster = ss.getSheetByName('顧客マスタ');
   if (custMaster) {
@@ -171,6 +178,7 @@ function createOnboardingWorksheet() {
     '【手順2(portal)】npm run onboardコマンド',
     '【手順6】InfraVision_Launcher_Template.bat貼り付け用ブロック',
     '【手順10】users.json削除コマンド',
+    '【契約終了】ポータル停止SQLコマンド',
   ];
   wideCols.forEach((h) => sheet.setColumnWidth(col[h], 320));
 
@@ -191,6 +199,44 @@ function createOnboardingWorksheet() {
     '3行目以降は2行目をコピーして使ってください（Google Sheetsでは行コピーで数式内のセル参照が自動的にずれます）。\n' +
     '複数行のコマンドをまとめてコピーしたい場合は、対象の行を選択した状態でメニューの' +
     '「顧客追加ワークシート」>「選択行のコマンドをまとめて表示」を使ってください。'
+  );
+}
+
+/**
+ * 【2026-07-24追加】既に作成済みの「顧客追加ワークシート」タブに、
+ * 「【契約終了】ポータル停止SQLコマンド」列だけを追加で差し込む。
+ * createOnboardingWorksheetは既存タブがあれば何もしないため、
+ * 既に運用中のワークシートにこの新しい列を反映するには本関数を実行する
+ * （実行方法はcreateOnboardingWorksheetと同じ。関数選択でaddContractTerminationColumnを選ぶ）。
+ * 既にこの列が存在する場合は何もしない（再実行しても安全）。
+ */
+function addContractTerminationColumn() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('顧客追加ワークシート');
+  if (!sheet) {
+    SpreadsheetApp.getUi().alert('「顧客追加ワークシート」タブが見つかりません。先にcreateOnboardingWorksheetを実行してください。');
+    return;
+  }
+
+  const header = '【契約終了】ポータル停止SQLコマンド';
+  const lastCol = sheet.getLastColumn();
+  const headerRow = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  if (headerRow.indexOf(header) !== -1) {
+    SpreadsheetApp.getUi().alert('「' + header + '」列は既に存在します。何もしませんでした。');
+    return;
+  }
+
+  const newCol = lastCol + 1;
+  sheet.getRange(1, newCol).setValue(header).setFontWeight('bold').setBackground('#e8eaed');
+  sheet.getRange(2, newCol).setFormula(
+    '=IF($A2="","⚠ 顧客IDを先に入力してください",' +
+    '"UPDATE customers SET status = "&CHAR(39)&"suspended"&CHAR(39)&", updated_at = now() WHERE customer_code = "&CHAR(39)&$A2&CHAR(39)&";")'
+  );
+  sheet.setColumnWidth(newCol, 320);
+
+  SpreadsheetApp.getUi().alert(
+    '「' + header + '」列を追加しました（' + newCol + '列目）。\n' +
+    '3行目以降、既存の他の生成列と同様に2行目の数式をコピーして使ってください。'
   );
 }
 
@@ -236,6 +282,7 @@ function showRowCommandsAsText() {
     ['【手順2(portal)】npm run onboardコマンド', '手順2(portal): npm run onboardコマンド'],
     ['【手順6】InfraVision_Launcher_Template.bat貼り付け用ブロック', '手順6: bat貼り付け用ブロック'],
     ['【手順10】users.json削除コマンド', '手順10: users.json削除コマンド'],
+    ['【契約終了】ポータル停止SQLコマンド', '契約終了: ポータル停止SQLコマンド'],
   ];
 
   let html = '<div style="font-family: monospace; font-size: 12px;">';
